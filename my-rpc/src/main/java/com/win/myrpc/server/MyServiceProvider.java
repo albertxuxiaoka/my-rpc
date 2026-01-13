@@ -2,6 +2,7 @@ package com.win.myrpc.server;
 
 import com.alibaba.nacos.api.naming.pojo.Instance;
 import com.win.myrpc.annotation.MyService;
+import com.win.myrpc.config.MyRpcConfig;
 import com.win.myrpc.factory.SingletonFactory;
 import com.win.myrpc.netty.NettyServer;
 import com.win.myrpc.register.nacos.NacosTemplate;
@@ -18,11 +19,21 @@ public class MyServiceProvider {
 
     private final Map<String, Object> serviceMap;
     private NacosTemplate nacosTemplate;
+    private MyRpcConfig myRpcConfig;
 
 
     public MyServiceProvider() {
         this.serviceMap = new ConcurrentHashMap<>(); //保证线程同步
         this.nacosTemplate = SingletonFactory.getInstance(NacosTemplate.class);
+    }
+
+    public MyRpcConfig getMyRpcConfig() {
+        return myRpcConfig;
+    }
+
+    public void init(MyRpcConfig myRpcConfig) {
+        this.myRpcConfig = myRpcConfig;
+        nacosTemplate.init(myRpcConfig.getNacosHost(),myRpcConfig.getNacosPort());
     }
 
 
@@ -51,9 +62,9 @@ public class MyServiceProvider {
         //将服务注册到nacos上
         try {
             Instance instance = new Instance();
-            instance.setPort(NettyServer.PORT);
+            instance.setPort(myRpcConfig.getProviderPort());
             instance.setIp(InetAddress.getLocalHost().getHostAddress());
-            instance.setClusterName("my-rpc-service-provider");
+            instance.setClusterName(myRpcConfig.getNacosCluster());
             instance.setServiceName(serviceName);
             nacosTemplate.registerServer(instance);
         } catch (Exception e) {

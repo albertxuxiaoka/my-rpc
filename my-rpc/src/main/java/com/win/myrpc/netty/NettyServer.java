@@ -18,8 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 public class NettyServer implements MyServer {
     private EventLoopGroup bossGroup;
     private EventLoopGroup workerGroup;
-    public static final Integer PORT = 12345;
-
     private MyServiceProvider myServiceProvider;
     private DefaultEventLoopGroup eventLoopGroup;
 
@@ -60,7 +58,7 @@ public class NettyServer implements MyServer {
                     .handler(new LoggingHandler(LogLevel.INFO))
                     // 当客户端第一次进行请求的时候才会进行初始化
                     .childHandler(new NettyServerInitiator(eventLoopGroup));
-            bootstrap.bind(PORT).sync().channel();
+            bootstrap.bind(myServiceProvider.getMyRpcConfig().getProviderPort()).sync().channel();
             isRunning = true;
             Runtime.getRuntime().addShutdownHook(new Thread() {
                 @Override

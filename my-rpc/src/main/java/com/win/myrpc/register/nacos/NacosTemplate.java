@@ -15,9 +15,13 @@ public class NacosTemplate {
 
 //初始化namingService和configService;
     public NacosTemplate(){
+
+    }
+
+    public void init(String host,int port){
         try {
 //             configService = NacosFactory.createConfigService("localhost:8848");
-             namingService = NacosFactory.createNamingService("localhost:8848");
+            namingService = NacosFactory.createNamingService(host+":"+port);
         } catch (NacosException e) {
             e.printStackTrace();
         }
@@ -47,6 +51,14 @@ public class NacosTemplate {
     //根据负载均衡算法获取一个健康的实例
     public Instance getOneHealthyInstance(String serverName) throws Exception{
         return namingService.selectOneHealthyInstance(serverName);
+    }
+
+    public Instance getOneHealthyInstanceByGroupAndCluster(String groupName, String cluster ,String serverName) throws Exception{
+        return namingService.selectOneHealthyInstance(serverName, groupName, List.of(cluster));
+    }
+
+    public Instance getOneHealthyDefaultGroupInstanceByCluster(String cluster, String serverName) throws Exception{
+        return namingService.selectOneHealthyInstance(serverName, List.of(cluster));
     }
 
     //更多api请参数：https://nacos.io/zh-cn/docs/open-api.html

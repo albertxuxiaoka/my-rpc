@@ -2,6 +2,7 @@ package com.win.myrpc.netty;
 
 
 import com.alibaba.nacos.api.naming.pojo.Instance;
+import com.win.myrpc.config.MyRpcConfig;
 import com.win.myrpc.constants.CompressTypeEnum;
 import com.win.myrpc.constants.MessageTypeEnum;
 import com.win.myrpc.constants.SerializationTypeEnum;
@@ -34,7 +35,11 @@ public class NettyClient implements MyClient {
     private final EventLoopGroup eventLoopGroup;
     private UnprocessedRequests unprocessedRequests;
     private NacosTemplate nacosTemplate;
+    private MyRpcConfig myRpcConfig;
 
+    public void setMyRpcConfig(MyRpcConfig myRpcConfig) {
+        this.myRpcConfig = myRpcConfig;
+    }
 
     public NettyClient(){
         this.nacosTemplate = SingletonFactory.getInstance(NacosTemplate.class);
@@ -65,7 +70,7 @@ public class NettyClient implements MyClient {
         String serviceName = myRequest.getInterfaceName() + myRequest.getVersion();
         Instance oneHealthyInstance = null;
         try {
-            oneHealthyInstance = nacosTemplate.getOneHealthyInstance(serviceName);
+            oneHealthyInstance = nacosTemplate.getOneHealthyDefaultGroupInstanceByCluster(myRpcConfig.getNacosCluster(), serviceName);
         } catch (Exception e) {
             throw new MyRpcException("没有获取到可用的服务提供者");
         }

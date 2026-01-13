@@ -13,5 +13,5 @@ public class MyRpcConfig {
     /**
      * 同一个组内 互通，并组成集群
      */
-    private String nacosGroup = "my-rpc-group";
+    private String nacosCluster = "my-rpc-group";
 }

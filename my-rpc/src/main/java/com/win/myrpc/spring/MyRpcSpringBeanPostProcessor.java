@@ -23,7 +23,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 @Slf4j
-public class MyRpcSpringBeanPostProcessor implements BeanPostProcessor, BeanFactoryPostProcessor {
+public class MyRpcSpringBeanPostProcessor implements BeanPostProcessor {
 
     private MyServiceProvider myServiceProvider;
     private NettyClient nettyClient;
@@ -77,12 +77,12 @@ public class MyRpcSpringBeanPostProcessor implements BeanPostProcessor, BeanFact
                 log.info("MyReference annotation found {}", field.getName());
 //              识别代理类，调用方法时，会出发invoke方法，然后代理会接管，实现网络调用
                 nettyClient.setMyRpcConfig(myRpcConfig);
-                MyRpcClientProxy myRpcClientProxy = new MyRpcClientProxy(referenceAnnotation,nettyClient); //创建一个 调用处理器（InvocationHandler），负责在 invoke() 中实现真正的 RPC 逻辑。
+                MyRpcClientProxy myRpcClientProxy = new MyRpcClientProxy(referenceAnnotation, nettyClient); //创建一个 调用处理器（InvocationHandler），负责在 invoke() 中实现真正的 RPC 逻辑。
                 Object proxy = myRpcClientProxy.getProxy(field.getType()); //使用 JDK 动态代理，基于接口类型生成代理对象，并将上面的处理器绑定到该代理上。
 //              记得要set isAccessible为true,不然代理获取不了里面的字段内容
                 ReflectionUtils.makeAccessible(field);
                 try {
-                    field.set(bean,proxy);
+                    field.set(bean, proxy);
                 } catch (IllegalAccessException e) {
                     throw new RuntimeException(e);
                 }
@@ -90,33 +90,5 @@ public class MyRpcSpringBeanPostProcessor implements BeanPostProcessor, BeanFact
         }
         return bean;
 
-
-
-
-
-    }
-
-    public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException {
-        if (beanFactory instanceof BeanDefinitionRegistry) {
-            try {
-                // init scanner
-                Class<?> scannerClass = ClassUtils.forName ( "org.springframework.context.annotation.ClassPathBeanDefinitionScanner",
-                        MyRpcSpringBeanPostProcessor.class.getClassLoader () );
-                Object scanner = scannerClass.getConstructor ( new Class<?>[]{BeanDefinitionRegistry.class, boolean.class} )
-                        .newInstance ( new Object[]{(BeanDefinitionRegistry) beanFactory, true} );
-                // add filter
-                Class<?> filterClass = ClassUtils.forName ( "org.springframework.core.type.filter.AnnotationTypeFilter",
-                        MyRpcSpringBeanPostProcessor.class.getClassLoader () );
-                Object filter = filterClass.getConstructor ( Class.class ).newInstance ( EnableRpc.class );
-                Method addIncludeFilter = scannerClass.getMethod ( "addIncludeFilter",
-                        ClassUtils.forName ( "org.springframework.core.type.filter.TypeFilter", MyRpcSpringBeanPostProcessor.class.getClassLoader () ) );
-                addIncludeFilter.invoke ( scanner, filter );
-                // scan packages
-                Method scan = scannerClass.getMethod ( "scan", new Class<?>[]{String[].class} );
-                scan.invoke ( scanner, new Object[]{"com.myzlu.rpc.annontation"} );
-            } catch (Throwable e) {
-                // spring 2.0
-            }
-        }
     }
 }

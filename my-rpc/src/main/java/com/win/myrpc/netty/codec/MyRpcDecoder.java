@@ -16,6 +16,8 @@ import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 
 import java.util.ServiceLoader;
 
+import static com.win.myrpc.constants.MyRpcConstants.HEARTBEAT_REQUEST_TYPE;
+
 /**
  *   0     1     2     3     4        5     6     7     8         9          10      11     12  13  14   15 16
  *   +-----+-----+-----+-----+--------+----+----+----+------+-----------+-------+----- --+-----+-----+-------+
@@ -130,7 +132,13 @@ public class MyRpcDecoder extends LengthFieldBasedFrameDecoder {
             // 反序列化
             Serializer serializer = loadSerializer(codecType);
             Class<?> clazz = getMessageClass(messageType);
-            data = serializer.deserialize(bodyData, clazz);
+            if (messageType == MyRpcConstants.HEARTBEAT_REQUEST_TYPE) {
+                data = MyRpcConstants.PING;
+            } else if (messageType == MyRpcConstants.HEARTBEAT_RESPONSE_TYPE) {
+                data = MyRpcConstants.PONG;
+            } else {
+                data = serializer.deserialize(bodyData, clazz);
+            }
         }
 
         // 6. 构建并返回 MyMessage

@@ -19,7 +19,7 @@ public @interface EnableRpc {
     //nacos组，同一个组内 互通，并且组成集群
     String nacosCluster() default "my-rpc-group";
 
-    //server服务端口
+    //server服务端口，netty的端口
     int serverPort() default 12345;
 
 

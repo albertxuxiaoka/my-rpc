@@ -23,11 +23,16 @@ import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.logging.LogLevel;
 import io.netty.handler.logging.LoggingHandler;
+import io.netty.handler.timeout.IdleStateHandler;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.Serial;
 import java.net.InetSocketAddress;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 public class NettyClient implements MyClient {
@@ -36,6 +41,8 @@ public class NettyClient implements MyClient {
     private UnprocessedRequests unprocessedRequests;
     private NacosTemplate nacosTemplate;
     private MyRpcConfig myRpcConfig;
+    //读快 写慢 不适用于存取大量数据  并且写多的场景
+    private static final Set<String> SERVICES= new CopyOnWriteArraySet<>();
 
     public void setMyRpcConfig(MyRpcConfig myRpcConfig) {
         this.myRpcConfig = myRpcConfig;
@@ -54,6 +61,7 @@ public class NettyClient implements MyClient {
                 .handler(new ChannelInitializer<SocketChannel>() {
                     @Override
                     protected void initChannel(SocketChannel ch) throws Exception {
+                        ch.pipeline().addLast(new IdleStateHandler(0, 3, 0, TimeUnit.SECONDS));
                         ch.pipeline ().addLast ( "decoder",new MyRpcDecoder() );
                         ch.pipeline ().addLast ( "encoder",new MyRpcEncoder());
                         ch.pipeline ().addLast ( "handler",new MyNettyClientHandler() );
@@ -68,17 +76,34 @@ public class NettyClient implements MyClient {
 //        InetSocketAddress inetSocketAddress = new InetSocketAddress(host, port);
         //通过注册中心获取主机和端口
         String serviceName = myRequest.getInterfaceName() + myRequest.getVersion();
-        Instance oneHealthyInstance = null;
-        try {
-            oneHealthyInstance = nacosTemplate.getOneHealthyDefaultGroupInstanceByCluster(myRpcConfig.getNacosCluster(), serviceName);
-        } catch (Exception e) {
-            throw new MyRpcException("没有获取到可用的服务提供者");
+        InetSocketAddress inetSocketAddress = null;
+        if (!SERVICES.isEmpty()){
+            //有缓存的服务提供者服务器，直接获取
+            //随机获取一个TODO:这里似乎并不是随机的
+            Optional<String> optional = SERVICES.stream().skip(SERVICES.size() - 1).findFirst();
+            if (optional.isPresent()){
+                String ipAndPort = optional.get();
+                String[] split = ipAndPort.split(",");
+                inetSocketAddress = new InetSocketAddress(split[0],Integer.parseInt(split[1]));
+                log.info("走了缓存的服务提供者地址，省去了连接nacos的过程...");
+            }
         }
-
-        InetSocketAddress inetSocketAddress = new InetSocketAddress(oneHealthyInstance.getIp(), oneHealthyInstance.getPort());
+        if (inetSocketAddress == null){
+            Instance oneHealthyInstance = null;
+            try {
+                //根据组 进行获取健康实例，服务提供方和消费方 不在一个组内 无法获取实例
+                oneHealthyInstance = nacosTemplate.getOneHealthyDefaultGroupInstanceByCluster(myRpcConfig.getNacosCluster(), serviceName);
+            } catch (Exception e) {
+                throw new MyRpcException("没有获取到可用的服务提供者");
+            }
+            //从nacos获取实例后，将其缓存起来
+            SERVICES.add(oneHealthyInstance.getIp()+":"+oneHealthyInstance.getPort());
+            //
+            inetSocketAddress = new InetSocketAddress(oneHealthyInstance.getIp(), oneHealthyInstance.getPort());
+        }
         //连接
         CompletableFuture<Channel> completableFuture = new CompletableFuture<>();
-
+        String finalIpAndPort = inetSocketAddress.getAddress().getHostAddress() + ":" + inetSocketAddress.getPort();
         bootstrap.connect(inetSocketAddress).addListener(new ChannelFutureListener() {
             @Override
             public void operationComplete(ChannelFuture future) throws Exception {
@@ -86,6 +111,13 @@ public class NettyClient implements MyClient {
                     //代表连接成功，将channel放入任务中
                     completableFuture.complete(future.channel());
                 }else {
+                    //连接失败 从 缓存中 去除
+                    if (finalIpAndPort != null){
+                        SERVICES.remove(finalIpAndPort);
+                        log.info("删除provider服务缓存成功...");
+                    }
+                    //标识 任务失败
+                    completableFuture.completeExceptionally(future.cause());
                     throw new MyRpcException("连接服务器失败");
                 }
             }

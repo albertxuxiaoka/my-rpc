@@ -1,13 +1,21 @@
 package com.win.myrpc.netty.handler.client;
 
+import com.win.myrpc.constants.CompressTypeEnum;
 import com.win.myrpc.constants.MessageTypeEnum;
+import com.win.myrpc.constants.MyRpcConstants;
+import com.win.myrpc.constants.SerializationTypeEnum;
 import com.win.myrpc.factory.SingletonFactory;
 import com.win.myrpc.message.MyMessage;
 import com.win.myrpc.message.MyResponse;
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.handler.timeout.IdleState;
+import io.netty.handler.timeout.IdleStateEvent;
 import io.netty.util.ReferenceCountUtil;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 public class MyNettyClientHandler extends ChannelInboundHandlerAdapter {
 
     private  UnprocessedRequests unprocessedRequests;
@@ -33,5 +41,40 @@ public class MyNettyClientHandler extends ChannelInboundHandlerAdapter {
             ReferenceCountUtil.release(myg);
         }
 
+    }
+
+    @Override
+    public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
+        if (evt instanceof IdleStateEvent) {
+            IdleState state = ((IdleStateEvent) evt).state();
+            if (state == IdleState.WRITER_IDLE) {
+                log.info("3s未收到写请求，发起心跳,地址：{}", ctx.channel().remoteAddress());
+                MyMessage rpcMessage = new MyMessage();
+                rpcMessage.setCodec(SerializationTypeEnum.PROTO_STUFF.getCode());
+                rpcMessage.setCompress(CompressTypeEnum.GZIP.getCode());
+                rpcMessage.setMessageType(MyRpcConstants.HEARTBEAT_REQUEST_TYPE);
+                rpcMessage.setData(MyRpcConstants.PING);
+                ctx.writeAndFlush(rpcMessage).addListener(ChannelFutureListener.CLOSE_ON_FAILURE);
+            }
+        } else {
+            super.userEventTriggered(ctx, evt);
+        }
+    }
+
+    @Override
+    public void channelActive(ChannelHandlerContext ctx) throws Exception {
+        //代表通道已连接
+        //表示channel活着
+        ctx.fireChannelActive();
+    }
+
+    @Override
+    public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+        //代表连接关闭了
+        log.info("服务端连接关闭:{}",ctx.channel().remoteAddress());
+        //TODO:需要将缓存清除掉
+
+        //标识channel不活着
+        ctx.fireChannelInactive();
     }
 }

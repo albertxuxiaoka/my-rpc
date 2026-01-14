@@ -37,7 +37,7 @@ public class MyNettyServerHandler extends ChannelInboundHandlerAdapter {
                     myMessage.setMessageType(MessageTypeEnum.HEARTBEAT_PONG.getCode());
                     myMessage.setData(MyRpcConstants.PONG);
                     //写完数据 但不关闭通道TODO：以后需要不关闭通道，保持通道长连接
-                    ctx.writeAndFlush(myMessage).addListener(ChannelFutureListener.CLOSE);
+                    ctx.writeAndFlush(myMessage);
                     return;
                 }else {
                     if (myMessage.getData() instanceof MyRequest) {
@@ -55,8 +55,8 @@ public class MyNettyServerHandler extends ChannelInboundHandlerAdapter {
                         log.info("服务端收到数据，并处理完成{}:", myMessage);
                     }
                     //写完数据 暂时不关闭通道
-//                    ctx.writeAndFlush(myMessage);
-                    ctx.writeAndFlush(myMessage).addListener(ChannelFutureListener.CLOSE);
+                    ctx.writeAndFlush(myMessage);
+//                    ctx.writeAndFlush(myMessage).addListener(ChannelFutureListener.CLOSE);
                 }
 
             }

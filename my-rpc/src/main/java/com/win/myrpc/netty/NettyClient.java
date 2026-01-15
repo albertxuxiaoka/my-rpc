@@ -58,14 +58,16 @@ public class NettyClient implements MyClient {
     }
 
     public NettyClient(){
+//        初始化注入字段
         this.nacosTemplate = SingletonFactory.getInstance(NacosTemplate.class);
         this.unprocessedRequests = SingletonFactory.getInstance(UnprocessedRequests.class);
         this.channelCache = SingletonFactory.getInstance(ChannelCache.class);
         eventLoopGroup = new NioEventLoopGroup();
         bootstrap = new Bootstrap();
+//        启动服务器，但是取消handler，而是用监听狗监听
         bootstrap.group(eventLoopGroup)
                 .channel(NioSocketChannel.class)
-                .handler(new LoggingHandler(LogLevel.INFO))
+//                .handler(new LoggingHandler(LogLevel.INFO)),
                 //超时时间设置
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS,5000);
 //                .handler(new ChannelInitializer<SocketChannel>() {
@@ -81,14 +83,11 @@ public class NettyClient implements MyClient {
     }
 
     public Object sendRequest(MyRequest myRequest, String host, int port) {
-        //发送数据
-        //1. 连接netty服务，获取channel
-//        InetSocketAddress inetSocketAddress = new InetSocketAddress(host, port);
-        //通过注册中心获取主机和端口
+
         String serviceName = myRequest.getInterfaceName() + myRequest.getVersion();
         InetSocketAddress inetSocketAddress = null;
+//        通过缓存获取一个随机的服务器
         if (!SERVICES.isEmpty()){
-            //有缓存的服务提供者服务器，直接获取
             //随机获取一个TODO:这里似乎并不是随机的
             Optional<String> optional = SERVICES.stream().skip(SERVICES.size() - 1).findFirst();
             if (optional.isPresent()){
@@ -98,6 +97,7 @@ public class NettyClient implements MyClient {
                 log.info("走了缓存的服务提供者地址，省去了连接nacos的过程...");
             }
         }
+        //通过注册中心获取主机和端口
         if (inetSocketAddress == null){
             Instance oneHealthyInstance = null;
             try {
@@ -111,18 +111,17 @@ public class NettyClient implements MyClient {
             //
             inetSocketAddress = new InetSocketAddress(oneHealthyInstance.getIp(), oneHealthyInstance.getPort());
         }
-        //连接
-        CompletableFuture<Channel> completableFuture = new CompletableFuture<>();
 
+//创建监听狗，监听保护这段连接
         final ConnectionWatchdog watchdog = new ConnectionWatchdog(bootstrap, timer, inetSocketAddress, true) {
-
+//          重写clear方法
             @Override
             public void clear(InetSocketAddress ia) {
                 SERVICES.remove(ia.getHostName()+":"+ia.getPort());
                 channelCache.remove(ia);
                 log.info("链路检测狗 触发: 删除provider服务缓存成功...");
             }
-
+//          给监听狗返回一系列需要的handler
             public ChannelHandler[] handlers() {
                 return new ChannelHandler[] {
                         this,
@@ -133,33 +132,21 @@ public class NettyClient implements MyClient {
                 };
             }
         };
+
+//        Watchdog 被加入 Pipeline，因此能监听 channelInactive 事件！
         bootstrap.handler(new ChannelInitializer<SocketChannel>() {
             @Override
             protected void initChannel(SocketChannel ch) throws Exception {
                 ch.pipeline().addLast(watchdog.handlers());
             }
         });
-        String finalIpAndPort = inetSocketAddress.getAddress().getHostAddress() + ":" + inetSocketAddress.getPort();;
-        bootstrap.connect(inetSocketAddress).addListener(new ChannelFutureListener() {
-            @Override
-            public void operationComplete(ChannelFuture future) throws Exception {
-                if (future.isSuccess()){
-                    //代表连接成功，将channel放入任务中
-                    completableFuture.complete(future.channel());
-                }else {
-                    //连接失败 从 缓存中 去除
-                    if (finalIpAndPort != null){
-                        SERVICES.remove(finalIpAndPort);
-                        log.info("删除provider服务缓存成功...");
-                    }
-                    completableFuture.completeExceptionally(future.cause());
-                    throw new MyRpcException("连接服务器失败");
-                }
-            }
-        });
+
+        //准备连接
+        CompletableFuture<Channel> completableFuture = new CompletableFuture<>();
         //结果获取的任务
         CompletableFuture<MyResponse<Object>> resultFuture = new CompletableFuture<>();
         try {
+//            从channelCache中获取一个channel
             Channel channel = getChannel(inetSocketAddress,completableFuture);
 
             if (channel.isActive()){
@@ -172,7 +159,7 @@ public class NettyClient implements MyClient {
                         .compress(CompressTypeEnum.GZIP.getCode())
                         .data(myRequest)
                         .build();
-                //请求,并添加监听
+                //发送请求,并添加监听
                 channel.writeAndFlush(myMessage).addListener(new ChannelFutureListener() {
                     @Override
                     public void operationComplete(ChannelFuture future) throws Exception {
@@ -218,7 +205,7 @@ public class NettyClient implements MyClient {
                     completableFuture.complete(future.channel());
                 }else {
                     //连接失败 从 缓存中 去除
-                    SERVICES.remove(inetSocketAddress.getHostName()+","+inetSocketAddress.getPort());
+                    SERVICES.remove(inetSocketAddress.getHostName()+":"+inetSocketAddress.getPort());
                     log.info("删除provider服务缓存成功...");
                     completableFuture.completeExceptionally(future.cause());
                     throw new MyRpcException("连接服务器失败");

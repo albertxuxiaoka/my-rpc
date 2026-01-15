@@ -49,7 +49,7 @@ public abstract class ConnectionWatchdog extends ChannelInboundHandlerAdapter im
      */
     @Override
     public void channelActive(ChannelHandlerContext ctx) throws Exception {
-        log.info("当前链路已经激活了，重连尝试次数重新置为0");
+        log.info("当前链路已经激活了，重连尝试次数重新置为 0 ");
         attempts = 0;
         ctx.fireChannelActive();
     }

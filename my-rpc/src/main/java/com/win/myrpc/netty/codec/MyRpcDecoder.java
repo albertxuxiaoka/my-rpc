@@ -3,6 +3,7 @@ package com.win.myrpc.netty.codec;
 
 import com.win.myrpc.compress.Compress;
 import com.win.myrpc.constants.CompressTypeEnum;
+import com.win.myrpc.constants.MessageTypeEnum;
 import com.win.myrpc.constants.MyRpcConstants;
 import com.win.myrpc.constants.SerializationTypeEnum;
 import com.win.myrpc.exception.MyRpcException;
@@ -16,7 +17,6 @@ import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 
 import java.util.ServiceLoader;
 
-import static com.win.myrpc.constants.MyRpcConstants.HEARTBEAT_REQUEST_TYPE;
 
 /**
  *   0     1     2     3     4        5     6     7     8         9          10      11     12  13  14   15 16
@@ -132,10 +132,10 @@ public class MyRpcDecoder extends LengthFieldBasedFrameDecoder {
             // 反序列化
             Serializer serializer = loadSerializer(codecType);
             Class<?> clazz = getMessageClass(messageType);
-            if (messageType == MyRpcConstants.HEARTBEAT_REQUEST_TYPE) {
-                data = MyRpcConstants.PING;
-            } else if (messageType == MyRpcConstants.HEARTBEAT_RESPONSE_TYPE) {
-                data = MyRpcConstants.PONG;
+            if (messageType == MessageTypeEnum.HEARTBEAT_PING.getCode()) {
+                data = MessageTypeEnum.HEARTBEAT_PING.getName();
+            } else if (messageType == MessageTypeEnum.HEARTBEAT_PONG.getCode()) {
+                data = MessageTypeEnum.HEARTBEAT_PONG.getName();
             } else {
                 data = serializer.deserialize(bodyData, clazz);
             }

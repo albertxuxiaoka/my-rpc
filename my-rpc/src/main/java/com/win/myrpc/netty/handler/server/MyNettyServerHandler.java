@@ -35,8 +35,9 @@ public class MyNettyServerHandler extends ChannelInboundHandlerAdapter {
                 if (messageType == MessageTypeEnum.HEARTBEAT_PING.getCode()){
                     //心跳包 返回PONG
                     myMessage.setMessageType(MessageTypeEnum.HEARTBEAT_PONG.getCode());
-                    myMessage.setData(MyRpcConstants.PONG);
-                    //写完数据 但不关闭通道TODO：以后需要不关闭通道，保持通道长连接
+                    myMessage.setData(MessageTypeEnum.HEARTBEAT_PONG.getName());
+                    log.info("服务端收到心跳数据，并处理完成{}:", myMessage);
+                    //写完数据 但不关闭通道
                     ctx.writeAndFlush(myMessage);
                     return;
                 }else {

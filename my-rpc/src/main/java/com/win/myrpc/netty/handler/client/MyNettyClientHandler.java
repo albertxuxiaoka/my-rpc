@@ -34,6 +34,11 @@ public class MyNettyClientHandler extends ChannelInboundHandlerAdapter {
                 if (messageType == MessageTypeEnum.RESPONSE.getCode()){
                     MyResponse<Object> data = (MyResponse<Object>) myMessage.getData();
                     unprocessedRequests.complete(data);
+                }// 👇 新增：处理心跳响应（PONG）
+                else if (messageType == MessageTypeEnum.HEARTBEAT_PONG.getCode()) {
+                    // 可选：记录日志，表示收到心跳回复
+                    log.debug("Received PONG from server: {}", ctx.channel().remoteAddress());
+                    // 无需调用 unprocessedRequests，心跳无 requestId
                 }
             }
         }finally {
@@ -52,8 +57,8 @@ public class MyNettyClientHandler extends ChannelInboundHandlerAdapter {
                 MyMessage rpcMessage = new MyMessage();
                 rpcMessage.setCodec(SerializationTypeEnum.PROTO_STUFF.getCode());
                 rpcMessage.setCompress(CompressTypeEnum.GZIP.getCode());
-                rpcMessage.setMessageType(MyRpcConstants.HEARTBEAT_REQUEST_TYPE);
-                rpcMessage.setData(MyRpcConstants.PING);
+                rpcMessage.setMessageType(MessageTypeEnum.HEARTBEAT_PING.getCode());
+                rpcMessage.setData(MessageTypeEnum.HEARTBEAT_PING.getName());
                 ctx.writeAndFlush(rpcMessage).addListener(ChannelFutureListener.CLOSE_ON_FAILURE);
             }
         } else {

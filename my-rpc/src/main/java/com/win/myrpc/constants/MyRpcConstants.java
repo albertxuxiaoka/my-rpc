@@ -17,4 +17,7 @@ public class MyRpcConstants {
 //
 //    public static final String PING = "ping";
 //    public static final String PONG = "pong";
+
+    public static final String RANDOM_LOAD_BALANCE = "random";
+    public static final String ROUND_ROBIN_LOAD_BALANCE = "roundRobin";
 }

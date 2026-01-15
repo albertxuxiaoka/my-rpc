@@ -53,7 +53,7 @@ public class MyNettyClientHandler extends ChannelInboundHandlerAdapter {
         if (evt instanceof IdleStateEvent) {
             IdleState state = ((IdleStateEvent) evt).state();
             if (state == IdleState.WRITER_IDLE) {
-                log.info("3s未收到写请求，发起心跳,地址：{}", ctx.channel().remoteAddress());
+//                log.info("3s未收到写请求，发起心跳,地址：{}", ctx.channel().remoteAddress());
                 MyMessage rpcMessage = new MyMessage();
                 rpcMessage.setCodec(SerializationTypeEnum.PROTO_STUFF.getCode());
                 rpcMessage.setCompress(CompressTypeEnum.GZIP.getCode());

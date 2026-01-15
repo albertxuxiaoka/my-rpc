@@ -2,9 +2,11 @@ package com.win.myrpc.netty;
 
 
 import com.alibaba.nacos.api.naming.pojo.Instance;
+import com.win.myrpc.balance.LoadBalance;
 import com.win.myrpc.config.MyRpcConfig;
 import com.win.myrpc.constants.CompressTypeEnum;
 import com.win.myrpc.constants.MessageTypeEnum;
+import com.win.myrpc.constants.MyRpcConstants;
 import com.win.myrpc.constants.SerializationTypeEnum;
 import com.win.myrpc.exception.MyRpcException;
 import com.win.myrpc.factory.SingletonFactory;
@@ -17,7 +19,9 @@ import com.win.myrpc.netty.handler.client.ChannelCache;
 import com.win.myrpc.netty.handler.client.MyNettyClientHandler;
 import com.win.myrpc.netty.handler.client.UnprocessedRequests;
 import com.win.myrpc.netty.handler.idle.ConnectionWatchdog;
+import com.win.myrpc.netty.timer.UpdateNacosServiceTask;
 import com.win.myrpc.register.nacos.NacosTemplate;
+import com.win.myrpc.util.SPIUtil;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.*;
 import io.netty.channel.nio.NioEventLoopGroup;
@@ -50,6 +54,9 @@ public class NettyClient implements MyClient {
 
     protected final HashedWheelTimer timer = new HashedWheelTimer();
     private final ChannelCache channelCache;
+    private final LoadBalance loadBalance;
+
+    protected HashedWheelTimer serviceTimer;
 
 
 
@@ -59,6 +66,7 @@ public class NettyClient implements MyClient {
 
     public NettyClient(){
 //        初始化注入字段
+        this.loadBalance = SPIUtil.loadBalance(MyRpcConstants.ROUND_ROBIN_LOAD_BALANCE);
         this.nacosTemplate = SingletonFactory.getInstance(NacosTemplate.class);
         this.unprocessedRequests = SingletonFactory.getInstance(UnprocessedRequests.class);
         this.channelCache = SingletonFactory.getInstance(ChannelCache.class);
@@ -83,17 +91,26 @@ public class NettyClient implements MyClient {
     }
 
     public Object sendRequest(MyRequest myRequest, String host, int port) {
+//        触发启动定时任务,定时刷新service服务实例
+        if (serviceTimer == null){
+            serviceTimer = new HashedWheelTimer();
+            serviceTimer.newTimeout(new UpdateNacosServiceTask(myRequest,myRpcConfig,SERVICES),10,TimeUnit.SECONDS);
+        }
 
         String serviceName = myRequest.getInterfaceName() + myRequest.getVersion();
         InetSocketAddress inetSocketAddress = null;
 //        通过缓存获取一个随机的服务器
         if (!SERVICES.isEmpty()){
-            //随机获取一个TODO:这里似乎并不是随机的
-            Optional<String> optional = SERVICES.stream().skip(SERVICES.size() - 1).findFirst();
-            if (optional.isPresent()){
-                String ipAndPort = optional.get();
-                String[] split = ipAndPort.split(":");
-                inetSocketAddress = new InetSocketAddress(split[0],Integer.parseInt(split[1]));
+            //使用loadbalance算法获取一个
+//            Optional<String> optional = SERVICES.stream().skip(SERVICES.size() - 1).findFirst();
+//            if (optional.isPresent()){
+//                String ipAndPort = optional.get();
+//                String[] split = ipAndPort.split(":");
+//                inetSocketAddress = new InetSocketAddress(split[0],Integer.parseInt(split[1]));
+//                log.info("走了缓存的服务提供者地址，省去了连接nacos的过程...");
+//            }
+            inetSocketAddress = loadBalance.loadBalance(SERVICES);
+            if (inetSocketAddress != null){
                 log.info("走了缓存的服务提供者地址，省去了连接nacos的过程...");
             }
         }

@@ -4,6 +4,7 @@ import com.alibaba.nacos.common.utils.RandomUtils;
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.InetSocketAddress;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 //随机算法的负载均衡实现类
@@ -30,4 +31,5 @@ public class RandomLoadBalance implements LoadBalance {
         }
         return null;
     }
+
 }

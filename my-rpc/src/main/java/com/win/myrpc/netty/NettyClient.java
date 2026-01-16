@@ -27,18 +27,16 @@ import io.netty.channel.*;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
-import io.netty.handler.logging.LogLevel;
-import io.netty.handler.logging.LoggingHandler;
 import io.netty.handler.timeout.IdleStateHandler;
 import io.netty.util.HashedWheelTimer;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.Serial;
 import java.net.InetSocketAddress;
-import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.TimeUnit;
 
@@ -50,15 +48,11 @@ public class NettyClient implements MyClient {
     private NacosTemplate nacosTemplate;
     private MyRpcConfig myRpcConfig;
     //读快 写慢 不适用于存取大量数据  并且写多的场景
-    private static final Set<String> SERVICES= new CopyOnWriteArraySet<>();
-
+    private static final Map<String, Set<String>> SERVICES = new ConcurrentHashMap<>();
     protected final HashedWheelTimer timer = new HashedWheelTimer();
     private final ChannelCache channelCache;
     private final LoadBalance loadBalance;
-
     protected HashedWheelTimer serviceTimer;
-
-
 
     public void setMyRpcConfig(MyRpcConfig myRpcConfig) {
         this.myRpcConfig = myRpcConfig;
@@ -91,29 +85,29 @@ public class NettyClient implements MyClient {
     }
 
     public Object sendRequest(MyRequest myRequest, String host, int port) {
+
+        String serviceName = myRequest.getInterfaceName() + myRequest.getVersion();
+        if (!SERVICES.containsKey(serviceName)){
+            SERVICES.put(serviceName,new CopyOnWriteArraySet<>());
+        }
+        Set<String> serviceInstances = SERVICES.get(serviceName);
 //        触发启动定时任务,定时刷新service服务实例
         if (serviceTimer == null){
             serviceTimer = new HashedWheelTimer();
-            serviceTimer.newTimeout(new UpdateNacosServiceTask(myRequest,myRpcConfig,SERVICES),10,TimeUnit.SECONDS);
+            serviceTimer.newTimeout(new UpdateNacosServiceTask(myRequest,myRpcConfig, serviceInstances),10,TimeUnit.SECONDS);
         }
 
-        String serviceName = myRequest.getInterfaceName() + myRequest.getVersion();
+
         InetSocketAddress inetSocketAddress = null;
 //        通过缓存获取一个随机的服务器
-        if (!SERVICES.isEmpty()){
+        if (!serviceInstances.isEmpty()){
             //使用loadbalance算法获取一个
-//            Optional<String> optional = SERVICES.stream().skip(SERVICES.size() - 1).findFirst();
-//            if (optional.isPresent()){
-//                String ipAndPort = optional.get();
-//                String[] split = ipAndPort.split(":");
-//                inetSocketAddress = new InetSocketAddress(split[0],Integer.parseInt(split[1]));
-//                log.info("走了缓存的服务提供者地址，省去了连接nacos的过程...");
-//            }
-            inetSocketAddress = loadBalance.loadBalance(SERVICES);
+            inetSocketAddress = loadBalance.loadBalance(serviceInstances);
             if (inetSocketAddress != null){
                 log.info("走了缓存的服务提供者地址，省去了连接nacos的过程...");
             }
         }
+
         //通过注册中心获取主机和端口
         if (inetSocketAddress == null){
             Instance oneHealthyInstance = null;
@@ -124,7 +118,7 @@ public class NettyClient implements MyClient {
                 throw new MyRpcException("没有获取到可用的服务提供者");
             }
             //从nacos获取实例后，将其缓存起来
-            SERVICES.add(oneHealthyInstance.getIp()+":"+oneHealthyInstance.getPort());
+            serviceInstances.add(oneHealthyInstance.getIp()+":"+oneHealthyInstance.getPort());
             //
             inetSocketAddress = new InetSocketAddress(oneHealthyInstance.getIp(), oneHealthyInstance.getPort());
         }
@@ -134,7 +128,12 @@ public class NettyClient implements MyClient {
 //          重写clear方法
             @Override
             public void clear(InetSocketAddress ia) {
-                SERVICES.remove(ia.getHostName()+":"+ia.getPort());
+                String address = ia.getHostString() + ":" + ia.getPort();
+                // 👇 只从当前服务的缓存中移除
+                if (serviceInstances != null) {
+                    serviceInstances.remove(address);
+                    log.info("Watchdog: 从服务 [{}] 中移除实例 {}", serviceName, address);
+                }
                 channelCache.remove(ia);
                 log.info("链路检测狗 触发: 删除provider服务缓存成功...");
             }
@@ -164,7 +163,7 @@ public class NettyClient implements MyClient {
         CompletableFuture<MyResponse<Object>> resultFuture = new CompletableFuture<>();
         try {
 //            从channelCache中获取一个channel
-            Channel channel = getChannel(inetSocketAddress,completableFuture);
+            Channel channel = getChannel(serviceInstances, inetSocketAddress,completableFuture);
 
             if (channel.isActive()){
                 //将任务 存起来，和请求id对应，便于后续读取到数据后，可以根据请求id，将任务标识完成
@@ -202,17 +201,17 @@ public class NettyClient implements MyClient {
         return resultFuture;
     }
 
-    private Channel getChannel(InetSocketAddress inetSocketAddress, CompletableFuture<Channel> completableFuture) {
+    private Channel getChannel(Set<String> serviceInstances, InetSocketAddress inetSocketAddress, CompletableFuture<Channel> completableFuture) {
         Channel channel = channelCache.get(inetSocketAddress);
         if (channel == null){
-            channel = doConnect(inetSocketAddress,completableFuture);
+            channel = doConnect(serviceInstances, inetSocketAddress,completableFuture);
             channelCache.set(inetSocketAddress,channel);
         }
         return channel;
     }
 
     @SneakyThrows
-    private Channel doConnect(InetSocketAddress inetSocketAddress, CompletableFuture<Channel> completableFuture) {
+    private Channel doConnect(Set<String> serviceInstances, InetSocketAddress inetSocketAddress, CompletableFuture<Channel> completableFuture) {
 
         bootstrap.connect(inetSocketAddress).addListener(new ChannelFutureListener() {
             @Override
@@ -222,7 +221,7 @@ public class NettyClient implements MyClient {
                     completableFuture.complete(future.channel());
                 }else {
                     //连接失败 从 缓存中 去除
-                    SERVICES.remove(inetSocketAddress.getHostName()+":"+inetSocketAddress.getPort());
+                    serviceInstances.remove(inetSocketAddress.getHostName()+":"+inetSocketAddress.getPort());
                     log.info("删除provider服务缓存成功...");
                     completableFuture.completeExceptionally(future.cause());
                     throw new MyRpcException("连接服务器失败");

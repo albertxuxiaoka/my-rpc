@@ -28,13 +28,11 @@ public class MyRpcSpringBeanPostProcessor implements BeanPostProcessor {
     private MyServiceProvider myServiceProvider;
     private NettyClient nettyClient;
     private MyRpcConfig myRpcConfig;
-    private NacosTemplate nacosTemplate;
 
     public MyRpcSpringBeanPostProcessor() {
         this.myServiceProvider = SingletonFactory.getInstance(MyServiceProvider.class);
         //创建netty客户端
         nettyClient = SingletonFactory.getInstance(NettyClient.class);
-        nacosTemplate = SingletonFactory.getInstance(NacosTemplate.class);
     }
 
     ////bean初始化方法前被调用

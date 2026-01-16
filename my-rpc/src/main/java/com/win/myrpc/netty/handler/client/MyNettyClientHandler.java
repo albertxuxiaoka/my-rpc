@@ -77,7 +77,7 @@ public class MyNettyClientHandler extends ChannelInboundHandlerAdapter {
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
         //代表连接关闭了
         log.info("服务端连接关闭:{}",ctx.channel().remoteAddress());
-        //TODO:需要将缓存清除掉
+        //这里用了watchdog清理缓存
 
         //标识channel不活着
         ctx.fireChannelInactive();

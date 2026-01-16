@@ -73,7 +73,7 @@ public class MyBeanDefinitionRegistry implements ImportBeanDefinitionRegistrar,/
                     AnnotatedBeanDefinition annotatedBeanDefinition = (AnnotatedBeanDefinition) candidateComponent;
                     AnnotationMetadata beanDefinitionMetadata = annotatedBeanDefinition.getMetadata();
 //                  获取这个被注解的接口的元数据，并且保证其一定是接口
-                    Assert.isTrue(beanDefinitionMetadata.isInterface(),"@MsHttpClient 必须定义在接口上");
+                    Assert.isTrue(beanDefinitionMetadata.isInterface(),"@MyHttpClient 必须定义在接口上");
                     //获取此注解的属性，
                     Map<String, Object> clientAnnotationAttributes = beanDefinitionMetadata.getAnnotationAttributes(MyHttpClient.class.getCanonicalName());
                     //这里判断是否value设置了值，value为此Bean的名称，定义bean的时候要用
